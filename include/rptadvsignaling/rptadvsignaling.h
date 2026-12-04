@@ -20,8 +20,8 @@ struct rptadv_signaling_pulse;
 
 /** @brief Adapter-owned pin write. Zero succeeds; nonzero stops the sequence. */
 typedef int32_t (*rptadv_signaling_write)(void *context, uint8_t value);
-/** @brief Adapter-owned RTX settling delay, measured in legacy bit-time units. */
-typedef void (*rptadv_signaling_delay)(void *context, uint32_t multiplier);
+/** @brief Adapter-owned settling delay. Units are specified by each operation. */
+typedef void (*rptadv_signaling_delay)(void *context, uint32_t units);
 
 /** @brief Immutable version-one operation table. */
 struct rptadv_signaling_descriptor {
@@ -63,6 +63,18 @@ struct rptadv_signaling_descriptor {
   /** @brief Clear RTX TX and power bits with one adapter-owned write. */
   int32_t (*clear_rtx_transmit)(uint8_t output, void *context,
                                 rptadv_signaling_write write);
+  /** @brief Program DHE Generic RBI-1 v3.1+ on D0 (data) and D1 (clock).
+   * Offset is -1, 0 or +1. Power is 0 (low), 1 (medium) or 2 (high).
+   * One CTCSS frequency is shared by encode (flag 1) and decode (flag 2).
+   * A zero frequency for CTCSS requires both flags off. Delays are in
+   * microseconds. Calls leave both lines low on success. Use struct_size to
+   * check for this ABI-1 extension before accessing it.
+   */
+  int32_t (*program_rbi1)(uint8_t output, uint32_t frequency_hz, int32_t offset,
+                          uint32_t power, uint32_t ctcss_tenths_hz,
+                          uint32_t tone_flags, void *context,
+                          rptadv_signaling_write write,
+                          rptadv_signaling_delay delay_us);
 };
 
 /** @brief Return the immutable descriptor; validate size, version and identity. */

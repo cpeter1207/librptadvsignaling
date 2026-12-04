@@ -23,7 +23,7 @@ int main(void) {
   assert(strcmp(api->capability_name, "rptadv.signaling") == 0);
   assert(api->create_pulse && api->destroy_pulse && api->publish_timed &&
          api->publish_scheduled && api->evaluate && api->set_binary_channel &&
-         api->program_rtx && api->clear_rtx_transmit);
+         api->program_rtx && api->clear_rtx_transmit && api->program_rbi1);
 
   int32_t create_status = api->create_pulse(NULL);
   assert(create_status == RPTADV_SIGNALING_INVALID_ARGUMENT);

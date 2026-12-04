@@ -1,9 +1,9 @@
 [package]
 name = "librptadvsignaling"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2024"
 rust-version = "1.85"
-license = "GPL-2.0-only"
+license = "GPL-2.0-or-later"
 description = "Portable GPIO and parallel signaling ABI for rpt_advanced"
 repository = "https://github.com/cpeter1207/librptadvsignaling"
 publish = false

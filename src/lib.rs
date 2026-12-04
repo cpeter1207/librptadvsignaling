@@ -8,6 +8,7 @@
 
 mod parallel;
 mod pulse;
+mod rbi1;
 
 #[cfg(test)]
 #[cfg_attr(coverage, coverage(off))]
@@ -22,6 +23,7 @@ const IO_ERROR: i32 = -5;
 
 type Write = Option<extern "C" fn(*mut c_void, u8) -> i32>;
 type Delay = Option<extern "C" fn(*mut c_void, u32)>;
+type ProgramRbi1 = extern "C" fn(u8, u32, i32, u32, u32, u32, *mut c_void, Write, Delay) -> i32;
 
 /// Immutable version-one C-compatible operation table.
 #[repr(C)]
@@ -37,6 +39,7 @@ pub struct SignalingDescriptor {
     set_binary_channel: extern "C" fn(u8, u8, *mut c_void, Write) -> i32,
     program_rtx: extern "C" fn(u8, u32, u32, u32, u32, *mut c_void, Write, Delay) -> i32,
     clear_rtx_transmit: extern "C" fn(u8, *mut c_void, Write) -> i32,
+    program_rbi1: ProgramRbi1,
 }
 
 // SAFETY: the table and pointed-to NUL-terminated static identity are immutable.
@@ -54,6 +57,7 @@ static DESCRIPTOR: SignalingDescriptor = SignalingDescriptor {
     set_binary_channel: parallel::set_binary_channel,
     program_rtx,
     clear_rtx_transmit: parallel::clear_rtx_transmit,
+    program_rbi1: rbi1::program,
 };
 
 /// Allocate one opaque pulse handle during setup through the status/out contract.
