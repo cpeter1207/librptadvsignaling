@@ -517,6 +517,35 @@ fn rbi1_rejects_invalid_operands_before_clocking() {
 }
 
 #[test]
+fn rbi1_reports_failure_to_restore_output_after_shifting_the_frame() {
+    let api = unsafe { &*rptadv_signaling_descriptor() };
+    let data_writes = 5 * 8 * 3;
+    let mut trace = Trace {
+        events: Vec::new(),
+        fail_at: Some(data_writes),
+        writes: 0,
+    };
+    let context = (&mut trace as *mut Trace).cast();
+    assert_eq!(
+        (api.program_rbi1)(
+            0xa5,
+            146_940_000,
+            -1,
+            0,
+            670,
+            1,
+            context,
+            Some(write),
+            Some(delay)
+        ),
+        IO_ERROR
+    );
+    assert_eq!(trace.writes, data_writes + 1);
+    assert_eq!(trace.events.len(), data_writes * 2);
+    assert_eq!(trace.events.last(), Some(&Event::Delay(10)));
+}
+
+#[test]
 fn rbi1_uses_the_manufacturers_generic_band_assignments() {
     for (frequency, code) in [
         (135_000_000, 14),
