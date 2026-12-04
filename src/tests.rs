@@ -396,3 +396,172 @@ fn rtx_partial_write_failures_stop_at_every_protocol_phase() {
         );
     }
 }
+
+#[test]
+fn rbi1_matches_captured_allstar_frames_and_timing() {
+    // Reference vectors transcribed from AllStarLink/app_rpt a89c70f6,
+    // apps/app_rpt/rpt_serial.c: setrbi and rbi_out_parallel.
+    let api = unsafe { &*rptadv_signaling_descriptor() };
+    for (frequency, offset, power, tone, flags, frame) in [
+        (146_940_000, -1, 0, 670, 1, [0, 0xc2, 0x86, 0x94, 0x40]),
+        (223_505_000, 0, 1, 0, 0, [0, 0xe3, 0xe3, 0x50, 0]),
+        (446_025_000, 1, 2, 1000, 3, [0, 0xd4, 0xd6, 0x02, 0xcb]),
+        (1_299_975_000, 0, 0, 2503, 2, [0, 0xc7, 0xe9, 0x97, 0xa5]),
+    ] {
+        let mut trace = Trace {
+            events: Vec::new(),
+            fail_at: None,
+            writes: 0,
+        };
+        assert_eq!(
+            (api.program_rbi1)(
+                0xa5,
+                frequency,
+                offset,
+                power,
+                tone,
+                flags,
+                (&mut trace as *mut Trace).cast(),
+                Some(write),
+                Some(delay),
+            ),
+            0
+        );
+        let mut expected = Vec::new();
+        for byte in frame {
+            for shift in 0..8 {
+                let data = 0xa4 | ((byte >> shift) & 1);
+                expected.extend([
+                    Event::Write(data),
+                    Event::Delay(15),
+                    Event::Write(data | 2),
+                    Event::Delay(30),
+                    Event::Write(data),
+                    Event::Delay(10),
+                ]);
+            }
+        }
+        expected.extend([Event::Write(0xa4), Event::Delay(50)]);
+        assert_eq!(trace.events, expected, "frequency {frequency}");
+    }
+}
+
+#[test]
+fn rbi1_rejects_invalid_operands_before_clocking() {
+    let api = unsafe { &*rptadv_signaling_descriptor() };
+    let mut trace = Trace {
+        events: Vec::new(),
+        fail_at: Some(2),
+        writes: 0,
+    };
+    let context = (&mut trace as *mut Trace).cast();
+    for (frequency, offset, power, tone, flags) in [
+        (146_942_500, 0, 0, 0, 0),
+        (50_500_000, 0, 0, 0, 0),
+        (146_940_000, -2, 0, 0, 0),
+        (146_940_000, 2, 0, 0, 0),
+        (146_940_000, 0, 3, 0, 0),
+        (146_940_000, 0, 0, 0, 1),
+        (146_940_000, 0, 0, 0, 2),
+        (146_940_000, 0, 0, 690, 3),
+        (146_940_000, 0, 0, 670, 4),
+    ] {
+        assert_eq!(
+            (api.program_rbi1)(
+                0,
+                frequency,
+                offset,
+                power,
+                tone,
+                flags,
+                context,
+                Some(write),
+                Some(delay),
+            ),
+            INVALID_ARGUMENT
+        );
+    }
+    assert_eq!(
+        (api.program_rbi1)(0, 146_940_000, 0, 0, 0, 0, context, None, Some(delay)),
+        INVALID_ARGUMENT
+    );
+    assert_eq!(
+        (api.program_rbi1)(0, 146_940_000, 0, 0, 0, 0, context, Some(write), None),
+        INVALID_ARGUMENT
+    );
+    assert_eq!(trace.writes, 0);
+    assert_eq!(
+        (api.program_rbi1)(
+            0,
+            146_940_000,
+            0,
+            0,
+            0,
+            0,
+            context,
+            Some(write),
+            Some(delay)
+        ),
+        IO_ERROR
+    );
+    assert_eq!(trace.writes, 3);
+    assert_eq!(
+        trace.events,
+        [
+            Event::Write(0),
+            Event::Delay(15),
+            Event::Write(2),
+            Event::Delay(30)
+        ]
+    );
+}
+
+#[test]
+fn rbi1_reports_failure_to_restore_output_after_shifting_the_frame() {
+    let api = unsafe { &*rptadv_signaling_descriptor() };
+    let data_writes = 5 * 8 * 3;
+    let mut trace = Trace {
+        events: Vec::new(),
+        fail_at: Some(data_writes),
+        writes: 0,
+    };
+    let context = (&mut trace as *mut Trace).cast();
+    assert_eq!(
+        (api.program_rbi1)(
+            0xa5,
+            146_940_000,
+            -1,
+            0,
+            670,
+            1,
+            context,
+            Some(write),
+            Some(delay)
+        ),
+        IO_ERROR
+    );
+    assert_eq!(trace.writes, data_writes + 1);
+    assert_eq!(trace.events.len(), data_writes * 2);
+    assert_eq!(trace.events.last(), Some(&Event::Delay(10)));
+}
+
+#[test]
+fn rbi1_uses_the_manufacturers_generic_band_assignments() {
+    for (frequency, code) in [
+        (135_000_000, 14),
+        (145_000_000, 2),
+        (225_000_000, 3),
+        (425_000_000, 10),
+        (435_000_000, 0),
+        (440_000_000, 4),
+        (1_240_000_000, 9),
+        (1_250_000_000, 1),
+        (1_260_000_000, 8),
+        (1_270_000_000, 5),
+        (1_280_000_000, 6),
+        (1_290_000_000, 7),
+    ] {
+        let frame = rbi1::frame(frequency, 0, 0, 0, 0).unwrap();
+        assert_eq!(frame[1], 0xc0 | code);
+    }
+}
